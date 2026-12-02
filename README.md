@@ -29,16 +29,13 @@ This repository contains two Django apps for OpenWISP firmware management:
 
 | Module | Purpose |
 |---|---|
-| `openwisp_firmware_upgrader` | Device/router OS (OpenWrt) upgrades |
 | `openwisp_modem_upgrader` | Cellular modem firmware upgrades (Telit FN990AXX and variants) |
-
-Both mirror the same architectural patterns (swappable models, Celery tasks, private storage, REST API) but target different hardware.
 
 ---
 
 ## Adding `openwisp_modem_upgrader` to an Existing OpenWISP Server
 
-**Module version:** v1.3.0  
+**Module version:** v1.2.0  
 **Target hardware:** Telit FN990AXX cellular modems (extensible to other manufacturers)
 
 ### Prerequisites
@@ -55,7 +52,7 @@ Your existing server must have:
 Verify your environment before proceeding:
 
 ```bash
-source /opt/openwisp/venv/bin/activate
+source /opt/openwisp2/env/bin/activate
 python manage.py check
 python -c "import openwisp_controller; print('OK')"
 ```
@@ -68,26 +65,27 @@ python -c "import openwisp_controller; print('OK')"
 
 ```bash
 # Copy the package to the server
-scp openwisp_modem_upgrader-v1.3.0.zip user@your-server:/tmp/
+scp openwisp_modem_upgrader-v1.2.0.zip user@your-server:/tmp/
 
 # On the server
 ssh user@your-server
-source /opt/openwisp/venv/bin/activate
-unzip /tmp/openwisp_modem_upgrader-v1.3.0.zip \
-  -d /opt/openwisp/venv/lib/python3.x/site-packages/
+source /opt/openwisp2/env/bin/activate
+unzip /tmp/openwisp_modem_upgrader-v1.2.0.zip \
+  -d /opt/openwisp2/env/lib/python3.x/site-packages/
 # Replace python3.x with your actual Python version (e.g., python3.10)
 ```
 
 **Option B — Place in project root (if project root is on PYTHONPATH):**
 
 ```bash
-unzip /tmp/openwisp_modem_upgrader-v1.3.0.zip -d /opt/openwisp/
+unzip /tmp/openwisp_modem_upgrader-v1.2.0.zip -d /opt/openwisp2/
 ```
 
 Install additional Python dependencies:
 
 ```bash
 pip install "jsonschema>=4.0.0" "zstandard>=0.22.0"
+pip install django-private-storage
 ```
 
 Verify the module is importable:
@@ -106,20 +104,18 @@ python -c "import site; print(site.getsitepackages())"
 
 ### Step 2: `settings.py` — Add to INSTALLED_APPS
 
+Add `"private_storage"` to INSTALLED_APPS.
 Add `"openwisp_modem_upgrader"` **after** OpenWISP controller apps and **before** `openwisp_utils.admin_theme`:
 
 ```python
 INSTALLED_APPS = [
+    "private_storage",                         # ← ADD THIS
     # ... existing Django apps ...
-    "private_storage",                         # already present
-
     # OpenWISP controller (already present)
     "openwisp_controller.pki",
     "openwisp_controller.config",
     "openwisp_controller.connection",
     "openwisp_controller.geo",
-
-    "openwisp_firmware_upgrader",              # if already installed
 
     "openwisp_modem_upgrader",                 # ← ADD THIS
 
@@ -131,10 +127,10 @@ INSTALLED_APPS = [
 ]
 ```
 
-Ensure `PRIVATE_STORAGE_ROOT` is configured (already required by `openwisp_firmware_upgrader`):
+Ensure `PRIVATE_STORAGE_ROOT` is configured in settings.py, afer the BASE_DIR entry. This can be found ner the top of the file:
 
 ```python
-import os
+BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRIVATE_STORAGE_ROOT = os.path.join(BASE_DIR, "private", "firmware")
 ```
 
@@ -209,7 +205,7 @@ celery -A openwisp2 beat -l info --detach
 ### Step 5: Run Migrations
 
 ```bash
-source /opt/openwisp/venv/bin/activate
+source /opt/openwisp2/env/bin/activate
 cd /opt/openwisp/
 python manage.py migrate modem_upgrader
 ```
@@ -251,13 +247,13 @@ python manage.py collectstatic --clear --noinput
 ### Step 7: Restart Services
 
 ```bash
-sudo systemctl restart openwisp celery-worker celery-beat
+sudo systemctl restart openwisp2 celery-worker celery-beat
 ```
 
 Or if using Supervisor:
 
 ```bash
-sudo supervisorctl restart openwisp
+sudo supervisorctl restart openwisp2
 ```
 
 ---
@@ -369,15 +365,12 @@ python manage.py cancel_modem_upgrades --batch <batch-operation-id>
 
 ### Supported Hardware
 
-Out of the box the module supports **Telit FN990AXX** and its variants:
+Out of the box the module supports **Telit FN990AXX**:
 
 | Board / Model | Notes |
 |---|---|
 | `Telit FN990AXX` | Primary target hardware |
-| `FN990AXX`, `FN990A28` | Telit modem variants |
-| `Raspberry Pi 3 Model B Rev 1.2` | RPi 3B with attached Telit modem |
-| `Raspberry Pi 3 Model B`, `Raspberry Pi 3B` | RPi 3B variants |
-| `Raspberry Pi 4 Model B`, `Raspberry Pi 4B` | RPi 4B with attached Telit modem |
+
 
 To add support for other modem manufacturers:
 1. Implement a custom upgrader class exposing a `SCHEMA` attribute and an `upgrade(firmware_file)` method.
@@ -390,16 +383,16 @@ To add support for other modem manufacturers:
 
 ```bash
 # 1. Copy and extract module
-scp openwisp_modem_upgrader-v1.3.0.zip user@server:/tmp/
+scp openwisp_modem_upgrader-v1.2.0.zip user@server:/tmp/
 ssh user@server
-source /opt/openwisp/venv/bin/activate
-unzip /tmp/openwisp_modem_upgrader-v1.3.0.zip \
-  -d /opt/openwisp/venv/lib/python3.x/site-packages/
+source /opt/openwisp2/env/bin/activate
+unzip /tmp/openwisp_modem_upgrader-v1.2.0.zip \
+  -d /opt/openwisp2/env/lib/python3.x/site-packages/
 
 # 2. Install dependencies
 pip install "jsonschema>=4.0.0" "zstandard>=0.22.0"
 
-# 3. Edit settings.py — add "openwisp_modem_upgrader" to INSTALLED_APPS
+# 3. Edit settings.py — add "private_storage_ and "openwisp_modem_upgrader" to INSTALLED_APPS
 # 4. Edit urls.py  — add: path("", include("openwisp_modem_upgrader.urls"))
 
 # 5. Run migrations
